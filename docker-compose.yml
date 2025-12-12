@@ -1,0 +1,71 @@
+services:
+  database:
+    image: mysql:8
+    container_name: sgu-database
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: sgu
+    ports:
+      - "3307:3306"
+    volumes:
+      - sgu-volume:/var/lib/mysql
+    networks:
+      - sgu-net
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./sgu_cmg_server
+    image: server:1.0-sgu
+    container_name: sgu-backend
+    environment:
+      DB_HOST: database
+      DB_PORT: 3306
+      DB_NAME: sgu
+      DB_USER: root
+      DB_PASS: root
+      SERVER_PORT: 8080
+      SERVER_SSL_ENABLED: true
+      SERVER_SSL_KEY_STORE: /etc/letsencrypt/live/localhost/keystore.p12
+      SERVER_SSL_KEY_STORE_PASSWORD: changeit
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+    ports:
+      - "8081:8080"
+    networks:
+      - sgu-net
+    depends_on:
+      - database
+    restart: unless-stopped
+    volumes:
+      - certbot-conf:/etc/letsencrypt:ro
+
+  frontend:
+    build:
+      context: ./sgu_cmg_client
+      args:
+        API_HOST: localhost
+        API_PORT: 8081
+        API_BASE: /api
+        API_PROTOCOL: https
+    container_name: sgu-frontend
+
+    ports:
+      - "3000:80"
+      - "3443:443"
+    networks:
+      - sgu-net
+    depends_on:
+      - backend
+    volumes:
+      - certbot-conf:/etc/letsencrypt:ro
+    restart: unless-stopped
+
+volumes:
+  sgu-volume:
+    external: false
+  certbot-conf:
+    external: true
+
+networks:
+  sgu-net:
+    external: false
